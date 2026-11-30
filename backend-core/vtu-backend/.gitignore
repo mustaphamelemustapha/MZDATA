@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.db
+.venv/
+.venv*/
+venv/
+.env.*
+.DS_Store
+
+firebase-adminsdk*.json
+*.base64.txt
