@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Eye, PauseCircle, PlayCircle, RefreshCw, Wallet, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Eye, PauseCircle, PlayCircle, RefreshCw, Wallet, X, ChevronLeft, ChevronRight, Trash2, Edit3, Tag, Check } from 'lucide-react';
 import {
   adminActivateUser,
   adminDeleteUser,
@@ -10,9 +10,11 @@ import {
   adminGetUsers,
   adminSuspendUser,
   adminUpdateUserRole,
+  adminUpdateReferralCode,
 } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { FilterBar } from '@/components/admin/filter-bar';
@@ -20,7 +22,7 @@ import { AdminTable } from '@/components/admin/admin-table';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { ConfirmDialog } from '@/components/admin/confirm-dialog';
 
-export default function AdminUsersPage() {
+function AdminUsersPageContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -44,6 +46,13 @@ export default function AdminUsersPage() {
   const [pricingOverrides, setPricingOverrides] = useState([]);
   const [overrideForm, setOverrideForm] = useState({ data_plan_id: '', custom_price: '' });
   const [overrideBusy, setOverrideBusy] = useState(false);
+
+  // Referral Code Edit State
+  const [editingReferralUser, setEditingReferralUser] = useState(null);
+  const [referralCodeInput, setReferralCodeInput] = useState('');
+  const [referralError, setReferralError] = useState('');
+  const [savingReferral, setSavingReferral] = useState(false);
+  const [referralSuccessMsg, setReferralSuccessMsg] = useState('');
 
   const activeRequestRef = useRef(0);
 
@@ -99,67 +108,22 @@ export default function AdminUsersPage() {
   const openUser = useCallback(async (user) => {
     setSelectedUser(user);
     setSelectedDetails(null);
+    setPricingOverrides([]);
+    setOverrideForm({ data_plan_id: '', custom_price: '' });
     try {
-      const details = await adminGetUserDetails(user.id);
+      const { adminGetDataPlans, adminGetPricingOverrides } = await import('@/lib/api');
+      const [details, plans, overrides] = await Promise.all([
+        adminGetUserDetails(user.id),
+        adminGetDataPlans().catch(() => []),
+        adminGetPricingOverrides(user.id).catch(() => []),
+      ]);
       setSelectedDetails(details);
-      
-      const { adminGetPricingOverrides, adminGetDataPlans } = await import('@/lib/api');
-      try {
-        const overrides = await adminGetPricingOverrides(user.id);
-        setPricingOverrides(overrides || []);
-      } catch (err) {
-        console.error("Failed to load pricing overrides", err);
-      }
-      
-      if (!dataPlans.length) {
-        try {
-          const plans = await adminGetDataPlans();
-          setDataPlans(plans?.items || []);
-        } catch (err) {
-          console.error("Failed to load data plans", err);
-        }
-      }
+      if (Array.isArray(plans)) setDataPlans(plans);
+      if (Array.isArray(overrides)) setPricingOverrides(overrides);
     } catch {
       setSelectedDetails({ user, wallet: { balance: 0 }, recent_transactions: [] });
     }
-  }, [dataPlans.length]);
-
-  const runAction = useCallback(async () => {
-    if (!confirmAction) return;
-    setBusy(true);
-    try {
-      if (confirmAction.type === 'suspend') {
-        await adminSuspendUser(confirmAction.user.id);
-      } else if (confirmAction.type === 'delete') {
-        await adminDeleteUser(confirmAction.user.id);
-      } else if (confirmAction.type === 'upgrade_reseller' || confirmAction.type === 'downgrade_user') {
-        await adminUpdateUserRole({ 
-          user_id: confirmAction.user.id, 
-          role: confirmAction.type === 'upgrade_reseller' ? 'reseller' : 'user' 
-        });
-      } else if (confirmAction.type === 'approve_developer') {
-        const { adminApproveDeveloper } = await import('@/lib/api');
-        await adminApproveDeveloper(confirmAction.user.id);
-      } else if (confirmAction.type === 'suspend_developer') {
-        const { adminSuspendDeveloper } = await import('@/lib/api');
-        await adminSuspendDeveloper(confirmAction.user.id);
-      } else if (confirmAction.type === 'upgrade_developer') {
-        const { adminUpgradeDeveloper } = await import('@/lib/api');
-        await adminUpgradeDeveloper(confirmAction.user.id);
-        alert('Successfully upgraded user to Developer!');
-      } else {
-        await adminActivateUser(confirmAction.user.id);
-      }
-      await loadUsers();
-      if (selectedUser?.id === confirmAction.user.id) {
-        const details = await adminGetUserDetails(confirmAction.user.id);
-        setSelectedDetails(details);
-      }
-      setConfirmAction(null);
-    } finally {
-      setBusy(false);
-    }
-  }, [confirmAction, loadUsers, selectedUser?.id]);
+  }, []);
 
   const handleSaveOverride = async (e) => {
     e.preventDefault();
@@ -177,66 +141,225 @@ export default function AdminUsersPage() {
       setOverrideForm({ data_plan_id: '', custom_price: '' });
     } catch (err) {
       console.error("Failed to save pricing override", err);
+      alert(err?.message || "Failed to save pricing override");
     } finally {
       setOverrideBusy(false);
     }
   };
 
+  const handleDeleteOverride = async (overrideId) => {
+    if (!selectedUser || !confirm("Delete this pricing override?")) return;
+    try {
+      const { adminDeletePricingOverride, adminGetPricingOverrides } = await import('@/lib/api');
+      await adminDeletePricingOverride(selectedUser.id, overrideId);
+      const overrides = await adminGetPricingOverrides(selectedUser.id);
+      setPricingOverrides(overrides || []);
+    } catch (err) {
+      console.error("Failed to delete pricing override", err);
+      alert(err?.message || "Failed to delete pricing override");
+    }
+  };
+
+  const runAction = useCallback(async () => {
+    if (!confirmAction) return;
+    setBusy(true);
+    try {
+      if (confirmAction.type === 'suspend') {
+        await adminSuspendUser(confirmAction.user.id);
+      } else if (confirmAction.type === 'delete') {
+        await adminDeleteUser(confirmAction.user.id);
+      } else if (['set_customer', 'set_agent', 'set_ambassador'].includes(confirmAction.type)) {
+        const newRole = confirmAction.type.replace('set_', '');
+        await adminUpdateUserRole({ 
+          user_id: confirmAction.user.id, 
+          role: newRole 
+        });
+      } else if (confirmAction.type === 'upgrade_developer') {
+        const { adminUpgradeDeveloper } = await import('@/lib/api');
+        await adminUpgradeDeveloper(confirmAction.user.id);
+        alert('Successfully upgraded user to Developer!');
+      } else if (confirmAction.type === 'approve_developer') {
+        const { adminApproveDeveloper } = await import('@/lib/api');
+        await adminApproveDeveloper(confirmAction.user.id);
+      } else if (confirmAction.type === 'suspend_developer') {
+        const { adminSuspendDeveloper } = await import('@/lib/api');
+        await adminSuspendDeveloper(confirmAction.user.id);
+      } else {
+        await adminActivateUser(confirmAction.user.id);
+      }
+      await loadUsers();
+      if (selectedUser?.id === confirmAction.user.id) {
+        const details = await adminGetUserDetails(confirmAction.user.id);
+        setSelectedDetails(details);
+      }
+      setConfirmAction(null);
+    } finally {
+      setBusy(false);
+    }
+  }, [confirmAction, loadUsers, selectedUser?.id]);
+
+  const handleOpenReferralModal = useCallback((user) => {
+    if (!user) return;
+    setEditingReferralUser(user);
+    setReferralCodeInput(user.referral_code || selectedDetails?.user?.referral_code || '');
+    setReferralError('');
+    setReferralSuccessMsg('');
+  }, [selectedDetails?.user?.referral_code]);
+
+  const handleSaveReferralCode = async (e) => {
+    if (e) e.preventDefault();
+    if (!editingReferralUser) return;
+    const cleanCode = (referralCodeInput || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!cleanCode || cleanCode.length < 3) {
+      setReferralError('Referral code must be at least 3 characters.');
+      return;
+    }
+    if (cleanCode.length > 16) {
+      setReferralError('Referral code cannot exceed 16 characters.');
+      return;
+    }
+    if (!/^[A-Za-z0-9]+$/.test(cleanCode)) {
+      setReferralError('Referral code must contain letters and numbers only.');
+      return;
+    }
+
+    setSavingReferral(true);
+    setReferralError('');
+    try {
+      const res = await adminUpdateReferralCode({
+        user_id: editingReferralUser.id,
+        new_code: cleanCode,
+      });
+
+      const updatedCode = res?.referral_code || cleanCode;
+
+      // Update in users table list
+      setUsers((prev) =>
+        prev.map((u) => (u.id === editingReferralUser.id ? { ...u, referral_code: updatedCode } : u))
+      );
+
+      // Update selectedUser & selectedDetails if open
+      if (selectedUser?.id === editingReferralUser.id) {
+        setSelectedUser((prev) => (prev ? { ...prev, referral_code: updatedCode } : null));
+      }
+      if (selectedDetails?.user?.id === editingReferralUser.id) {
+        setSelectedDetails((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: { ...prev.user, referral_code: updatedCode },
+              }
+            : null
+        );
+      }
+
+      setReferralSuccessMsg(`Referral code updated to "${updatedCode}" successfully!`);
+      setTimeout(() => {
+        setEditingReferralUser(null);
+        setReferralSuccessMsg('');
+      }, 1200);
+    } catch (err) {
+      setReferralError(err?.message || 'Failed to update referral code');
+    } finally {
+      setSavingReferral(false);
+    }
+  };
+
   const columns = useMemo(() => [
-    { key: 'full_name', label: 'Name' },
-    { key: 'email', label: 'Email' },
-    { key: 'phone_number', label: 'Phone' },
+    {
+      key: 'full_name',
+      label: 'User',
+      render: (row) => (
+        <div className="min-w-[180px]">
+          <div className="font-bold text-foreground">{row.full_name || '—'}</div>
+          <div className="truncate text-xs text-muted-foreground">{row.email || '—'}</div>
+          <div className="font-mono text-[11px] text-muted-foreground">{row.phone_number || '—'}</div>
+        </div>
+      ),
+    },
     {
       key: 'wallet_balance',
-      label: 'Wallet balance',
-      render: (row) => <span className="font-medium">{selectedDetails?.user?.id === row.id ? `₦${formatMoney(selectedDetails?.wallet?.balance || 0)}` : 'Open user'}</span>,
+      label: 'Wallet & Spend',
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <div className="font-bold tabular-nums text-foreground">
+            ₦{formatMoney(row.wallet_balance !== undefined ? row.wallet_balance : (selectedDetails?.user?.id === row.id ? selectedDetails?.wallet?.balance || 0 : 0))}
+          </div>
+          <div className="text-[11px] font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
+            Spent: ₦{formatMoney(row.total_spending || 0)}
+          </div>
+        </div>
+      ),
     },
     {
-      key: 'total_spending',
-      label: 'Total spending',
-      render: (row) => <span className="font-semibold text-emerald-600">₦{formatMoney(row.total_spending || 0)}</span>,
+      key: 'referral_code',
+      label: 'Referral',
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <div className="flex items-center gap-1">
+            <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+              {row.referral_code || '—'}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenReferralModal(row);
+              }}
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary"
+              title="Edit referral code"
+              aria-label="Edit referral code"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">{row.referral_count || 0} referred</div>
+        </div>
+      ),
     },
     {
-      key: 'referral_count',
-      label: 'Referrals',
-      render: (row) => <span className="font-semibold">{row.referral_count || 0} referred</span>,
+      key: 'is_active',
+      label: 'Status',
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <StatusBadge status={row.is_active ? 'active' : 'suspended'} />
+          <div className="mt-1 text-[11px] text-muted-foreground">{formatDateTime(row.created_at)}</div>
+        </div>
+      ),
     },
-    { key: 'is_active', label: 'Status', render: (row) => <StatusBadge status={row.is_active ? 'active' : 'suspended'} /> },
-    { key: 'created_at', label: 'Joined', render: (row) => <span className="text-muted-foreground">{formatDateTime(row.created_at)}</span> },
     {
       key: 'actions',
       label: 'Actions',
       render: (row) => (
-        <div className="flex flex-wrap gap-1.5">
-          <Button variant="secondary" size="sm" onClick={() => openUser(row)}>
-            <Eye className="h-3.5 w-3.5" />
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <Button variant="secondary" size="sm" className="h-8 rounded-lg px-2.5 text-xs font-semibold" onClick={() => openUser(row)}>
+            <Eye className="mr-1 h-3.5 w-3.5" />
             View
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
-            className="border-border"
+            className="h-8 rounded-lg border-border px-2.5 text-xs font-semibold"
             onClick={() => setConfirmAction({ type: row.is_active ? 'suspend' : 'activate', user: row })}
+            title={row.is_active ? 'Suspend user' : 'Activate user'}
           >
-            {row.is_active ? <PauseCircle className="h-3.5 w-3.5" /> : <PlayCircle className="h-3.5 w-3.5" />}
+            {row.is_active ? <PauseCircle className="mr-1 h-3.5 w-3.5 text-amber-500" /> : <PlayCircle className="mr-1 h-3.5 w-3.5 text-emerald-500" />}
             {row.is_active ? 'Suspend' : 'Activate'}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => openUser(row)}>
-            <Wallet className="h-3.5 w-3.5" />
-            Wallet ledger
           </Button>
           <Button
             variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+            size="icon"
+            className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setConfirmAction({ type: 'delete', user: row })}
+            title="Delete user"
+            aria-label="Delete user"
           >
-            Delete
+            <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
       ),
     },
-  ], [openUser, selectedDetails?.user?.id, selectedDetails?.wallet?.balance]);
+  ], [openUser, selectedDetails?.user?.id, selectedDetails?.wallet?.balance, handleOpenReferralModal]);
 
   const totalPages = Math.ceil(total / 50);
 
@@ -264,8 +387,9 @@ export default function AdminUsersPage() {
           className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
         >
           <option value="all">All Tiers</option>
-          <option value="user">User</option>
-          <option value="reseller">Reseller / Agent</option>
+          <option value="customer">Customer</option>
+          <option value="agent">Agent</option>
+          <option value="ambassador">Ambassador</option>
           <option value="admin">Admin</option>
         </select>
         <select
@@ -333,29 +457,38 @@ export default function AdminUsersPage() {
                 <div className="text-right space-y-2">
                   <div><StatusBadge status={selectedUser.is_active ? 'active' : 'suspended'} /></div>
                   <div className="pt-2 flex flex-col gap-2 items-end">
-                    {String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() !== 'reseller' && String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() !== 'developer' ? (
+                    <div className="flex gap-2">
                       <Button
-                        variant="default"
+                        variant="outline"
                         size="sm"
-                        className="bg-green-600 hover:bg-green-700 text-white"
-                        onClick={() => setConfirmAction({ type: 'upgrade_reseller', user: selectedUser })}
+                        className={String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() === 'customer' ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/30' : ''}
+                        onClick={() => setConfirmAction({ type: 'set_customer', user: selectedUser })}
+                      >
+                        Customer
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() === 'agent' ? 'bg-green-50 text-green-600 border-green-200 dark:bg-green-900/30' : ''}
+                        onClick={() => setConfirmAction({ type: 'set_agent', user: selectedUser })}
                       >
                         Upgrade to Agent
                       </Button>
-                    ) : (
                       <Button
-                        variant="destructive"
+                        variant="outline"
                         size="sm"
-                        onClick={() => setConfirmAction({ type: 'downgrade_user', user: selectedUser })}
+                        className={String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() === 'ambassador' ? 'bg-purple-50 text-purple-600 border-purple-200 dark:bg-purple-900/30' : ''}
+                        onClick={() => setConfirmAction({ type: 'set_ambassador', user: selectedUser })}
                       >
-                        Downgrade to User
+                        Ambassador
                       </Button>
-                    )}
-                    {String(selectedDetails?.user?.role || selectedUser?.role).toLowerCase() !== 'developer' && (
+                    </div>
+
+                    {!(selectedDetails?.user?.is_developer || selectedUser?.is_developer) && (
                       <Button
                         variant="default"
                         size="sm"
-                        className="bg-blue-600 hover:bg-blue-700 text-white mt-1"
+                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-8"
                         onClick={() => setConfirmAction({ type: 'upgrade_developer', user: selectedUser })}
                       >
                         Upgrade to Developer
@@ -368,11 +501,6 @@ export default function AdminUsersPage() {
                         <span className="font-bold text-foreground uppercase text-[9px] tracking-wider leading-none">
                           {selectedDetails?.user?.developer_status || selectedUser?.developer_status || 'none'}
                         </span>
-                        {selectedDetails?.user?.api_public_key && (
-                          <span className="text-[9px] text-muted-foreground block mt-1">
-                            Key: {selectedDetails.user.api_public_key}
-                          </span>
-                        )}
                       </div>
                       {(selectedDetails?.user?.developer_status || selectedUser?.developer_status) === 'applied' && (
                         <Button
@@ -421,9 +549,24 @@ export default function AdminUsersPage() {
                       <div className="text-xs font-medium text-muted-foreground">Wallet Balance</div>
                       <div className="mt-1 text-2xl font-semibold text-foreground">₦{formatMoney(selectedDetails?.wallet?.balance || 0)}</div>
                     </div>
-                    <div className="rounded-xl border bg-card p-4 shadow-sm">
-                      <div className="text-xs font-medium text-muted-foreground">Referral Code</div>
-                      <div className="mt-1 text-xl font-semibold text-foreground font-mono">{selectedDetails?.user?.referral_code || 'N/A'}</div>
+                    <div className="rounded-xl border bg-card p-4 shadow-sm relative group">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-medium text-muted-foreground">Referral Code</div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReferralModal(selectedDetails?.user || selectedUser)}
+                          className="text-xs flex items-center gap-1 text-primary hover:underline font-semibold"
+                          title="Edit Referral Code"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          Edit
+                        </button>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-xl font-bold text-foreground font-mono tracking-wider">
+                          {selectedDetails?.user?.referral_code || selectedUser?.referral_code || 'N/A'}
+                        </span>
+                      </div>
                     </div>
                     <div className="rounded-xl border bg-card p-4 shadow-sm">
                       <div className="text-xs font-medium text-muted-foreground">Recent Transactions</div>
@@ -442,7 +585,7 @@ export default function AdminUsersPage() {
                         <div className="flex-1">
                           <label className="text-[10px] font-medium text-muted-foreground block mb-1">Data Plan</label>
                           <select 
-                            className="w-full text-sm rounded-md border border-input bg-background px-3 h-8"
+                            className="w-full text-sm rounded-md border border-input bg-background px-3 h-8 text-foreground"
                             value={overrideForm.data_plan_id}
                             onChange={e => setOverrideForm(prev => ({...prev, data_plan_id: e.target.value}))}
                             required
@@ -460,7 +603,7 @@ export default function AdminUsersPage() {
                           <input 
                             type="number" 
                             step="0.01"
-                            className="w-full text-sm rounded-md border border-input bg-background px-3 h-8"
+                            className="w-full text-sm rounded-md border border-input bg-background px-3 h-8 text-foreground"
                             value={overrideForm.custom_price}
                             onChange={e => setOverrideForm(prev => ({...prev, custom_price: e.target.value}))}
                             placeholder="e.g. 145"
@@ -480,6 +623,7 @@ export default function AdminUsersPage() {
                                 <th className="py-2 px-2 font-medium text-muted-foreground">Plan ID</th>
                                 <th className="py-2 px-2 font-medium text-muted-foreground">Plan</th>
                                 <th className="py-2 px-2 font-medium text-muted-foreground">Custom Price</th>
+                                <th className="py-2 px-2 font-medium text-muted-foreground text-right">Action</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -490,6 +634,16 @@ export default function AdminUsersPage() {
                                     <td className="py-2 px-2 text-muted-foreground">#{override.data_plan_id}</td>
                                     <td className="py-2 px-2 font-medium">{p ? `${p.network} - ${p.plan_name}` : 'Unknown Plan'}</td>
                                     <td className="py-2 px-2 text-emerald-600 font-semibold">₦{formatMoney(override.custom_price)}</td>
+                                    <td className="py-2 px-2 text-right">
+                                      <button 
+                                        type="button" 
+                                        onClick={() => handleDeleteOverride(override.id)} 
+                                        className="text-red-500 hover:text-red-700 p-1"
+                                        title="Delete override"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    </td>
                                   </tr>
                                 );
                               })}
@@ -559,25 +713,135 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {/* Edit Referral Code Modal */}
+      {editingReferralUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border/60 bg-secondary/30 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+                  <Tag className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">Edit Referral Code</h3>
+                  <p className="text-xs text-muted-foreground">{editingReferralUser.full_name || editingReferralUser.email}</p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-lg"
+                onClick={() => {
+                  setEditingReferralUser(null);
+                  setReferralError('');
+                  setReferralSuccessMsg('');
+                }}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <form onSubmit={handleSaveReferralCode} className="p-5 space-y-4">
+              <div className="space-y-1.5 rounded-xl border border-border/50 bg-secondary/20 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground font-medium">User Email</span>
+                  <span className="font-semibold text-foreground truncate max-w-[200px]">{editingReferralUser.email}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-border/40">
+                  <span className="text-muted-foreground font-medium">Current Code</span>
+                  <span className="font-mono font-bold text-muted-foreground bg-secondary/60 px-2 py-0.5 rounded">
+                    {editingReferralUser.referral_code || selectedDetails?.user?.referral_code || 'None'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-foreground block">
+                  New Referral Code
+                </label>
+                <div className="relative">
+                  <Input
+                    type="text"
+                    maxLength={16}
+                    value={referralCodeInput}
+                    onChange={(e) => {
+                      setReferralCodeInput(e.target.value.toUpperCase().replace(/\s+/g, ''));
+                      setReferralError('');
+                    }}
+                    placeholder="e.g. MELE01"
+                    className="h-11 font-mono font-bold text-base uppercase rounded-xl tracking-wider pl-3 pr-16 bg-background border-border"
+                    autoFocus
+                    disabled={savingReferral}
+                  />
+                  <span className="absolute right-3 top-3 text-xs font-mono text-muted-foreground">
+                    {referralCodeInput.length}/16
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Referral code must be 3–16 characters (letters and numbers only). It will automatically be formatted in uppercase.
+                </p>
+              </div>
+
+              {referralError && (
+                <div className="rounded-xl bg-destructive/10 border border-destructive/20 p-3 text-xs font-semibold text-destructive">
+                  {referralError}
+                </div>
+              )}
+
+              {referralSuccessMsg && (
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                  <Check className="h-4 w-4" />
+                  {referralSuccessMsg}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setEditingReferralUser(null);
+                    setReferralError('');
+                    setReferralSuccessMsg('');
+                  }}
+                  disabled={savingReferral}
+                  className="rounded-xl h-10 px-4 text-xs font-bold"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={savingReferral || !referralCodeInput.trim()}
+                  className="rounded-xl h-10 px-5 text-xs font-bold shadow-sm"
+                >
+                  {savingReferral ? 'Updating...' : 'Save Referral Code'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         open={Boolean(confirmAction)}
         title={`${
           confirmAction?.type === 'suspend' ? 'Suspend' : 
           confirmAction?.type === 'delete' ? 'Permanently Delete' : 
+          confirmAction?.type === 'upgrade_developer' ? 'Upgrade to Developer' :
           confirmAction?.type === 'approve_developer' ? 'Approve Developer API' :
           confirmAction?.type === 'suspend_developer' ? 'Suspend Developer API' :
-          confirmAction?.type === 'upgrade_developer' ? 'Upgrade to Developer' :
+          confirmAction?.type?.startsWith('set_') ? 'Change User Role' :
           'Activate'
         } user account`}
         description={
           confirmAction?.type === 'delete'
             ? `Are you absolutely sure you want to delete ${confirmAction?.user?.email}? This will suffix their credentials and they will no longer be able to log in. This action is irreversible.`
+            : confirmAction?.type === 'upgrade_developer'
+            ? `You are about to upgrade ${confirmAction?.user?.email} to a Developer account with API credentials generated.`
             : confirmAction?.type === 'approve_developer'
             ? `You are about to approve developer API key access for ${confirmAction?.user?.email}. They will receive reseller privileges.`
             : confirmAction?.type === 'suspend_developer'
             ? `You are about to suspend developer API access for ${confirmAction?.user?.email}. This will immediately revoke their active integration keys.`
-            : confirmAction?.type === 'upgrade_developer'
-            ? `You are about to upgrade ${confirmAction?.user?.email} to a Developer. This will generate API keys and change their role.`
             : `You are about to ${confirmAction?.type || 'update'} ${confirmAction?.user?.email || 'this account'}. This action is logged for audit.`
         }
         confirmLabel={
@@ -585,12 +849,12 @@ export default function AdminUsersPage() {
             ? 'Suspend user'
             : confirmAction?.type === 'delete'
             ? 'Yes, delete user'
+            : confirmAction?.type === 'upgrade_developer'
+            ? 'Upgrade to Developer'
             : confirmAction?.type === 'approve_developer'
             ? 'Approve API'
             : confirmAction?.type === 'suspend_developer'
             ? 'Suspend API'
-            : confirmAction?.type === 'upgrade_developer'
-            ? 'Upgrade to Developer'
             : 'Activate user'
         }
         variant={confirmAction?.type === 'delete' || confirmAction?.type === 'suspend_developer' ? 'destructive' : 'default'}
@@ -599,5 +863,14 @@ export default function AdminUsersPage() {
         onConfirm={runAction}
       />
     </div>
+  );
+}
+
+import { Suspense } from 'react';
+export default function AdminUsersPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading Users...</div>}>
+      <AdminUsersPageContent />
+    </Suspense>
   );
 }
