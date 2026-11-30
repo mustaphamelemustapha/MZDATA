@@ -1,44 +1,41 @@
 'use client';
 
-import { Bell, Menu, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bell, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { getActiveBrand } from '@/lib/brand';
 
 export function AdminTopbar({ title = 'Admin', onOpenMenu, theme = 'light', onToggleTheme, onOpenSupport }) {
+  const brand = getActiveBrand();
   return (
-    <header className="sticky top-0 z-30 border-b border-border/40 bg-background/70 backdrop-blur-2xl shadow-sm">
-      <div className="flex items-center gap-4 px-4 py-3 md:px-6 lg:px-8">
-        <Button variant="ghost" size="icon" className="h-9 w-9 lg:hidden hover:bg-secondary/80 rounded-full" onClick={onOpenMenu}>
-          <Menu className="h-5 w-5" />
-        </Button>
+    <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-xl">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Button variant="secondary" size="icon" className="h-9 w-9 shrink-0 rounded-xl lg:hidden" onClick={onOpenMenu} aria-label="Open admin menu">
+            <Menu className="h-4 w-4" />
+          </Button>
 
-        <div className="min-w-0 flex-1 lg:flex-none lg:w-64">
-          <div className="flex items-center gap-2.5 text-base font-bold text-foreground">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <ShieldCheck className="h-4 w-4" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+              <span className="truncate">{title}</span>
             </div>
-            <span className="truncate tracking-tight">{title}</span>
+            <div className="hidden text-xs text-muted-foreground sm:block">{brand.name} internal operations</div>
           </div>
         </div>
 
-        <div className="hidden flex-1 md:flex items-center justify-center">
-          <label className="relative w-full max-w-xl flex items-center group">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
-            <Input 
-              readOnly 
-              value="Search users, references, and operations" 
-              className="pl-10 h-10 bg-secondary/50 border-border/50 hover:bg-secondary/80 focus:bg-background focus:ring-2 focus:ring-primary/20 transition-all text-sm rounded-xl cursor-text" 
-            />
-          </label>
-        </div>
-
-        <div className="flex items-center gap-2 ml-auto">
-          <Button variant="ghost" size="icon" onClick={onOpenSupport} title="Support inbox" className="relative hover:bg-secondary/80 rounded-full">
-            <Bell className="h-5 w-5 text-muted-foreground" />
-            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-destructive border-2 border-background" />
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" size="icon" className="h-9 w-9 rounded-xl" onClick={onOpenSupport} title="Support inbox" aria-label="Support inbox">
+            <Bell className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={onToggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} className="hover:bg-secondary/80 rounded-full text-muted-foreground hover:text-primary transition-colors">
-            <Sparkles className="h-5 w-5" />
+          <Button
+            variant="secondary"
+            size="icon"
+            className="h-9 w-9 rounded-xl"
+            onClick={onToggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            aria-label="Toggle theme"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-500" /> : <Moon className="h-4 w-4 text-primary" />}
           </Button>
         </div>
       </div>

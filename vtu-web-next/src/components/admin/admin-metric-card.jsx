@@ -1,30 +1,51 @@
+import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { motion } from 'framer-motion';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 
-export function AdminMetricCard({ label, value, detail, icon: Icon, tone = 'brand' }) {
-  const iconTone =
-    tone === 'success'
-      ? 'border-emerald-300/50 bg-gradient-to-br from-emerald-100 to-emerald-50 text-emerald-700 shadow-emerald-200/50 dark:border-emerald-500/30 dark:from-emerald-500/20 dark:to-emerald-500/5 dark:text-emerald-300 dark:shadow-emerald-900/50'
-      : tone === 'warning'
-        ? 'border-amber-300/50 bg-gradient-to-br from-amber-100 to-amber-50 text-amber-700 shadow-amber-200/50 dark:border-amber-500/30 dark:from-amber-500/20 dark:to-amber-500/5 dark:text-amber-300 dark:shadow-amber-900/50'
-        : tone === 'danger'
-          ? 'border-rose-300/50 bg-gradient-to-br from-rose-100 to-rose-50 text-rose-700 shadow-rose-200/50 dark:border-rose-500/30 dark:from-rose-500/20 dark:to-rose-500/5 dark:text-rose-300 dark:shadow-rose-900/50'
-          : 'border-primary/30 bg-gradient-to-br from-primary/10 to-primary/5 text-primary shadow-primary/20 dark:border-primary/20 dark:from-primary/20 dark:to-primary/5 dark:text-primary dark:shadow-primary/10';
+export function AdminMetricCard({ label, value, detail, icon: Icon, tone = 'brand', trend }) {
+  const isSuccess = tone === 'success';
+  const isWarning = tone === 'warning';
+  const isDanger = tone === 'danger';
+
+  const iconTone = isSuccess
+    ? 'border-emerald-500/20 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+    : isWarning
+      ? 'border-amber-500/20 bg-amber-500/12 text-amber-600 dark:text-amber-400'
+      : isDanger
+        ? 'border-rose-500/20 bg-rose-500/12 text-rose-600 dark:text-rose-400'
+        : 'border-primary/20 bg-primary/12 text-primary';
 
   return (
-    <div className="group relative overflow-hidden rounded-3xl border border-border/50 bg-card/60 p-5 shadow-sm backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-border">
-      <div className="absolute -right-6 -top-6 h-32 w-32 rounded-full bg-primary/5 blur-3xl transition-opacity duration-300 group-hover:bg-primary/10" />
-      <div className="relative flex items-start justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-muted-foreground transition-colors group-hover:text-primary/70">{label}</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-foreground md:text-3xl">{value}</div>
-          {detail ? <div className="mt-1.5 text-[13px] font-medium text-muted-foreground/80">{detail}</div> : null}
-        </div>
-        {Icon ? (
-          <div className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3', iconTone)}>
-            <Icon className="h-5 w-5" />
+    <Card className="h-full border border-border bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md">
+      <CardContent className="flex h-full flex-col justify-between p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
+            <div className="mt-2 truncate text-2xl font-extrabold tracking-tight tabular-nums text-foreground sm:text-3xl">{value}</div>
           </div>
-        ) : null}
-      </div>
-    </div>
+          {Icon ? (
+            <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border', iconTone)}>
+              <Icon className="h-5 w-5" />
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-2">
+          {detail ? <div className="truncate text-xs font-medium text-muted-foreground sm:text-sm">{detail}</div> : <div />}
+          {trend && (
+            <div className={cn(
+              'flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold',
+              trend.positive
+                ? 'border-emerald-500/20 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                : 'border-rose-500/20 bg-rose-500/12 text-rose-600 dark:text-rose-400'
+            )}>
+              {trend.positive ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+              {trend.value}
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
