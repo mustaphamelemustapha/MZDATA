@@ -1945,10 +1945,10 @@ class MeleDataBillsProvider:
         if "sandbox" in msg.lower() or data_block.get("livemode") is False or str(data_block.get("mode") or "").lower() == "test":
             return ProviderResult(False, external_reference=prov_ref, message="MeleData returned Sandbox/Test response instead of Live delivery")
 
-        if is_success or inner_status in ("success", "delivered"):
-            return ProviderResult(True, external_reference=prov_ref, message=msg or "Airtime purchase successful")
         if inner_status in ("pending", "processing"):
             return ProviderResult(True, external_reference=prov_ref, message=msg or "Airtime processing", pending=True)
+        if is_success or inner_status in ("success", "delivered"):
+            return ProviderResult(True, external_reference=prov_ref, message=msg or "Airtime purchase successful")
         return ProviderResult(False, external_reference=prov_ref, message=msg or "MeleData airtime purchase failed")
 
     def purchase_data(self, network: str, phone_number: str, plan_id: str, reference: str | None = None) -> ProviderResult:
@@ -1990,6 +1990,8 @@ def get_bills_provider(service_type: str | None = None):
 
     # 1. If explicitly set in environment, honor it immediately
     if env_choice == "meledata":
+        if service_type in ("cable", "electricity", "exam") and has_telecom_abode:
+            return TelecomAbodeBillsProvider()
         return MeleDataBillsProvider()
     if env_choice == "telecom_abode":
         return TelecomAbodeBillsProvider()
@@ -2000,11 +2002,8 @@ def get_bills_provider(service_type: str | None = None):
     if env_choice == "autosync":
         return AutosyncBillsProvider()
 
-    # 2. If service is supported and Telecom Abode is enabled in env/key configured, route to Telecom Abode
-    # Cable, electricity, and exam pins are managed by Telecom Abode
+    # 2. Cable, electricity, and exam pins are managed by Telecom Abode
     if service_type in ("cable", "electricity", "exam"):
-        return TelecomAbodeBillsProvider()
-    if service_type == "airtime" and has_telecom_abode:
         return TelecomAbodeBillsProvider()
 
     db = SessionLocal()
