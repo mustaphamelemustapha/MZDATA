@@ -401,6 +401,7 @@ def test_provider_connection(payload: TestProviderRequest, db: Session = Depends
             clean_base
         ])
 
+        last_err = None
         for test_url in endpoints_to_try:
             try:
                 resp = requests.get(test_url, headers=headers, timeout=10)
@@ -419,9 +420,21 @@ def test_provider_connection(payload: TestProviderRequest, db: Session = Depends
                         "balance": float(bal) if bal is not None else None,
                         "raw_response": data
                     }
-            except Exception:
+                if resp.status_code in (401, 403):
+                    try:
+                        err_json = resp.json()
+                        detail = err_json.get("message") or err_json.get("detail") or err_json.get("error") or resp.text[:160]
+                    except Exception:
+                        detail = resp.text[:160]
+                    return {
+                        "status": False,
+                        "message": f"Authentication failed at {test_url} (HTTP {resp.status_code}): {detail}"
+                    }
+                last_err = f"HTTP {resp.status_code} from {test_url}"
+            except Exception as exc:
+                last_err = str(exc)
                 continue
-        return {"status": False, "message": f"Could not reach {base_url} with provided credentials."}
+        return {"status": False, "message": f"Could not reach {base_url} with provided credentials ({last_err or 'no response'})."}
 
 
 @router.put("/providers/{provider_id}", response_model=ProviderResponse)
