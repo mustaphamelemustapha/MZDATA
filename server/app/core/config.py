@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     aspfiy_secret_key: str = ""
     aspfiy_base_url: str = "https://api-v1.aspfiy.com"
     aspfiy_enabled: bool = False
-    aspfiy_webhook_url: str = "https://api.meledata.ng/api/v1/webhooks/aspfiy"
+    aspfiy_webhook_url: str = "https://api.mzdata.org/api/v1/webhooks/aspfiy"
 
     # Amigo API
     amigo_base_url: str = "https://amigo.ng/api"

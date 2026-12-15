@@ -1065,10 +1065,10 @@ def _ensure_default_integrations() -> None:
                     existing_gw.secret_key = g_spec["secret_key"]
                     existing_gw.is_active = True
 
-        # Cleanse any legacy Render/Vercel URLs stored in the database
+        # Cleanse any legacy Render/Vercel/meledata URLs stored in the database
         for gw in db.query(PaymentGateway).all():
-            if gw.webhook_url and any(bad in gw.webhook_url for bad in ("onrender.com", "vercel.app", "axisvtu")):
-                gw.webhook_url = "https://api.meledata.ng/api/v1/webhooks/aspfiy"
+            if gw.webhook_url and any(bad in gw.webhook_url for bad in ("onrender.com", "vercel.app", "axisvtu", "meledata.ng")):
+                gw.webhook_url = "https://api.mzdata.org/api/v1/webhooks/aspfiy"
 
         db.commit()
         logging.getLogger(__name__).info("Ensured default integration providers and payment gateways.")
