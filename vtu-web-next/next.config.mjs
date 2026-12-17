@@ -26,6 +26,8 @@ const nextConfig = {
       { source: '/app/history', destination: '/history', permanent: true },
       { source: '/app/profile', destination: '/profile', permanent: true },
       { source: '/app/referrals', destination: '/referrals', permanent: true },
+      { source: '/app/developer', destination: '/developer', permanent: true },
+      { source: '/app/developer/docs', destination: '/developer/docs', permanent: true },
       { source: '/data', destination: '/buy-data', permanent: true },
       { source: '/cable', destination: '/cable-tv', permanent: true },
       { source: '/exam', destination: '/exam-pins', permanent: true },

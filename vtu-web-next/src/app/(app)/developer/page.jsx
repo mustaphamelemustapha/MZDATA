@@ -25,20 +25,30 @@ export default function DeveloperPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [copiedField, setCopiedField] = useState('');
   const [webhookMessage, setWebhookMessage] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
+  const devStatus = String(developerState.developer_status || 'none').toLowerCase();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const devRes = await apiFetch('/developer/status');
-      setDeveloperState(devRes);
+      setDeveloperState({
+        ...devRes,
+        developer_status: String(devRes?.developer_status || 'none').toLowerCase(),
+      });
       
       // If approved, fetch webhook config too
-      if (devRes.developer_status === 'approved') {
-        const webhookRes = await apiFetch('/developer/webhook/config');
-        setWebhookUrl(webhookRes.webhook_url || '');
-        setWebhookSecret(webhookRes.webhook_secret || '');
+      if (String(devRes?.developer_status || '').toLowerCase() === 'approved') {
+        try {
+          const webhookRes = await apiFetch('/developer/webhook/config');
+          setWebhookUrl(webhookRes.webhook_url || '');
+          setWebhookSecret(webhookRes.webhook_secret || '');
+        } catch {}
       }
+    } catch (e) {
+      setErrorMsg(e?.message || 'Failed to load developer status.');
     } finally {
       setLoading(false);
     }
@@ -50,20 +60,26 @@ export default function DeveloperPage() {
 
   const applyForDeveloper = async () => {
     setActionLoading(true);
+    setErrorMsg('');
     try {
       const data = await apiFetch('/developer/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ additional_info: '' })
       });
-      setDeveloperState(data);
-      if (data.developer_status === 'approved') {
+      setDeveloperState({
+        ...data,
+        developer_status: String(data?.developer_status || 'approved').toLowerCase(),
+      });
+      if (String(data?.developer_status || '').toLowerCase() === 'approved') {
         try {
           const webhookRes = await apiFetch('/developer/webhook/config');
           setWebhookUrl(webhookRes.webhook_url || '');
           setWebhookSecret(webhookRes.webhook_secret || '');
         } catch {}
       }
+    } catch (e) {
+      setErrorMsg(e?.message || 'Could not activate Developer API access.');
     } finally {
       setActionLoading(false);
     }
@@ -71,6 +87,7 @@ export default function DeveloperPage() {
 
   const generateKeys = async () => {
     setActionLoading(true);
+    setErrorMsg('');
     try {
       const data = await apiFetch('/developer/keys/generate', { method: 'POST' });
       setDeveloperState(prev => ({
@@ -81,6 +98,8 @@ export default function DeveloperPage() {
         test_api_secret_key: data.test_api_secret_key,
         has_keys: true
       }));
+    } catch (e) {
+      setErrorMsg(e?.message || 'Failed to generate API keys.');
     } finally {
       setActionLoading(false);
     }
@@ -180,7 +199,13 @@ export default function DeveloperPage() {
           </div>
         </section>
 
-      {developerState.developer_status === 'none' && (
+      {errorMsg && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-500">
+          {errorMsg}
+        </div>
+      )}
+
+      {(devStatus === 'none' || devStatus === '' || devStatus === 'rejected') && (
         <Card className="border-dashed border-2 bg-muted/30">
           <CardContent className="flex flex-col items-center py-10 space-y-4">
             <Code2 className="w-12 h-12 text-muted-foreground/50" />
@@ -197,7 +222,7 @@ export default function DeveloperPage() {
         </Card>
       )}
 
-      {developerState.developer_status === 'applied' && (
+      {devStatus === 'applied' && (
         <div className="rounded-2xl bg-blue-500/10 border border-blue-500/20 p-5 text-sm text-blue-400 flex gap-3 items-start">
           <CheckCircle2 className="w-5 h-5 mt-0.5" />
           <div>
@@ -207,7 +232,7 @@ export default function DeveloperPage() {
         </div>
       )}
 
-      {developerState.developer_status === 'approved' && (
+      {devStatus === 'approved' && (
         <div className="space-y-6">
           <Card>
             <CardHeader>

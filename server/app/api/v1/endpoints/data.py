@@ -316,7 +316,7 @@ def list_data_plans(
                 
                 if is_developer_request and getattr(plan, "api_price", None) is not None:
                     price = Decimal(str(plan.api_price))
-                elif pricing_role is not None and str(pricing_role).lower() in ("reseller", "agent") and agent_price is not None:
+                elif pricing_role is not None and getattr(pricing_role, "value", str(pricing_role)).lower() in ("reseller", "agent") and agent_price is not None:
                     price = Decimal(str(agent_price))
                 elif display is not None:
                     price = Decimal(str(display))

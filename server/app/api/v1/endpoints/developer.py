@@ -123,8 +123,8 @@ def get_status(user: User = Depends(get_current_user)):
     secret_prefix = f"{user.webhook_secret[:10]}..." if getattr(user, "webhook_secret", None) else None
     test_pub = user.api_public_key.replace("mele_pub_", "mele_test_pub_") if user.api_public_key else None
     return {
-        "is_developer": user.is_developer,
-        "developer_status": user.developer_status,
+        "is_developer": bool(user.is_developer),
+        "developer_status": (user.developer_status or "none").lower(),
         "api_public_key": user.api_public_key,
         "test_api_public_key": test_pub,
         "has_keys": user.api_secret_key_hash is not None,
@@ -136,8 +136,10 @@ def get_status(user: User = Depends(get_current_user)):
 
 @router.post("/apply", response_model=DeveloperStatusResponse)
 def apply_developer(payload: DeveloperApplyRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if user.developer_status not in {"none", ""}:
-        raise HTTPException(status_code=400, detail=f"Developer application status is already: {user.developer_status}")
+    current_status = (user.developer_status or "none").strip().lower()
+    if current_status not in {"none", "", "applied"}:
+        if current_status == "approved" and user.api_secret_key_hash is not None:
+            raise HTTPException(status_code=400, detail=f"Developer application status is already: {user.developer_status}")
     
     pub, sec_plain, sec_hash = generate_key_pair()
     user.developer_status = "approved"
@@ -163,8 +165,10 @@ def apply_developer(payload: DeveloperApplyRequest, user: User = Depends(get_cur
 
 @router.post("/keys/generate", response_model=ApiKeyResponse)
 def generate_keys(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if user.developer_status != "approved" or not user.is_developer:
+    if (user.developer_status or "").strip().lower() != "approved":
         raise HTTPException(status_code=403, detail="Developer access has not been approved.")
+    if not user.is_developer:
+        user.is_developer = True
 
     pub, sec_plain, sec_hash = generate_key_pair()
     user.api_public_key = pub
@@ -208,8 +212,8 @@ def get_webhook_config(user: User = Depends(get_current_user), db: Session = Dep
     secret_prefix = f"{user.webhook_secret[:10]}..." if getattr(user, "webhook_secret", None) else None
     test_pub = user.api_public_key.replace("mele_pub_", "mele_test_pub_") if user.api_public_key else None
     return {
-        "is_developer": user.is_developer,
-        "developer_status": user.developer_status,
+        "is_developer": bool(user.is_developer),
+        "developer_status": (user.developer_status or "none").lower(),
         "api_public_key": user.api_public_key,
         "test_api_public_key": test_pub,
         "has_keys": user.api_secret_key_hash is not None,
@@ -233,8 +237,8 @@ def configure_webhook(payload: WebhookConfigRequest, user: User = Depends(get_cu
     secret_prefix = f"{user.webhook_secret[:10]}..." if getattr(user, "webhook_secret", None) else None
     test_pub = user.api_public_key.replace("mele_pub_", "mele_test_pub_") if user.api_public_key else None
     return {
-        "is_developer": user.is_developer,
-        "developer_status": user.developer_status,
+        "is_developer": bool(user.is_developer),
+        "developer_status": (user.developer_status or "none").lower(),
         "api_public_key": user.api_public_key,
         "test_api_public_key": test_pub,
         "has_keys": user.api_secret_key_hash is not None,

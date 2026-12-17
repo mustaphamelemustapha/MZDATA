@@ -1600,8 +1600,15 @@ function WorkspaceSection() {
   const [codeTab, setCodeTab] = useState('curl');
   const [copiedCode, setCopiedCode] = useState(false);
 
+  const apiBase =
+    brand.key === 'mzdata'
+      ? 'https://api.mzdata.org/api/v1'
+      : brand.key === 'kullomadata'
+        ? 'https://api.kullomadata.com/api/v1'
+        : 'https://api.meledata.ng/api/v1';
+
   const codeSnippets = {
-    curl: `curl -X POST https://api.meledata.ng/api/v1/developer/data \\
+    curl: `curl -X POST ${apiBase}/developer/data \\
   -H "Authorization: Bearer YOUR_API_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -1612,7 +1619,7 @@ function WorkspaceSection() {
     php: `<?php
 $curl = curl_init();
 curl_setopt_array($curl, [
-  CURLOPT_URL => "https://api.meledata.ng/api/v1/developer/data",
+  CURLOPT_URL => "${apiBase}/developer/data",
   CURLOPT_RETURNTRANSFER => true,
   CURLOPT_POST => true,
   CURLOPT_POSTFIELDS => json_encode([
@@ -1629,7 +1636,7 @@ $response = curl_exec($curl);
 echo $response;`,
     python: `import requests
 
-url = "https://api.meledata.ng/api/v1/developer/data"
+url = "${apiBase}/developer/data"
 headers = {
     "Authorization": "Bearer YOUR_API_TOKEN",
     "Content-Type": "application/json"
@@ -1641,7 +1648,7 @@ payload = {
 }
 response = requests.post(url, json=payload, headers=headers)
 print(response.json())`,
-    javascript: `const res = await fetch("https://api.meledata.ng/api/v1/developer/data", {
+    javascript: `const res = await fetch("${apiBase}/developer/data", {
   method: "POST",
   headers: {
     "Authorization": "Bearer YOUR_API_TOKEN",
