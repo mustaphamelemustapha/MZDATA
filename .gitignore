@@ -1,0 +1,7 @@
+
+# Compiled mobile binaries
+*.apk
+*.aab
+*.ipa
+*.db
+*.log
