@@ -635,6 +635,17 @@ def _buy_data_impl(request: Request, payload: BuyDataRequest, user: User, db: Se
                 p_res = boltnet.purchase_network_data(net_id, phone, str(p_plan_id or plan_plan_code), target_ref)
                 tx_provider = "boltnet"
 
+            elif p_name == "switch":
+                from app.providers.switch_provider import SwitchProvider
+                sw = SwitchProvider(db=db)
+                p_res = sw.purchase_network_data(
+                    network=network_key,
+                    phone=phone,
+                    plan_id=str(p_plan_id or plan_plan_code),
+                    client_request_id=target_ref,
+                )
+                tx_provider = "switch"
+
             elif p_name == "amigo" or (not p_name and network_key in {"mtn", "glo", "airtel", "9mobile"}):
                 amigo = get_amigo_client()
                 amigo_network_id = resolve_network_id(network_key)

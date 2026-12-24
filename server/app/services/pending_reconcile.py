@@ -149,11 +149,38 @@ def reconcile_pending_data_once(limit: int = 50) -> dict[str, int]:
         )
 
         client = AmigoClient()
+        switch_client = None
         for tx in rows:
             if not _should_attempt_recheck(tx):
                 continue
 
             processed += 1
+            if _normalize_text(getattr(tx, "provider", None)) == "switch":
+                try:
+                    if switch_client is None:
+                        from app.providers.switch_provider import SwitchProvider
+                        switch_client = SwitchProvider(db=db)
+                    res = switch_client.query_transaction(tx.reference, tx.external_reference)
+                    st = _normalize_text(res.get("status"))
+                    if st == "success":
+                        tx.status = TransactionStatus.SUCCESS
+                        tx.failure_reason = None
+                        if res.get("provider_reference"):
+                            tx.external_reference = str(res["provider_reference"])
+                        db.commit()
+                        dispatch_developer_webhook(tx, tx.user)
+                        moved_success += 1
+                    elif st == "failed" or _tx_age_seconds(tx) >= max(30, int(settings.pending_reconcile_auto_success_seconds)):
+                        _finalize_refund(db, tx, str(res.get("error") or "Switch reconciliation failed/timeout"))
+                        db.commit()
+                        moved_refunded += 1
+                    else:
+                        stayed_pending += 1
+                        db.commit()
+                except Exception:
+                    stayed_pending += 1
+                    db.commit()
+                continue
             plan = db.query(DataPlan).filter(DataPlan.plan_code == tx.data_plan_code).first()
             network = str(tx.network or (plan.network if plan else "")).strip()
             recipient_phone = str(tx.recipient_phone or "").strip()
