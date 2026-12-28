@@ -1798,6 +1798,45 @@ class AutosyncBillsProvider:
     def fetch_electricity_discos(self) -> list[dict]:
         return []
 
+class B1DataSubBillsProvider:
+    def __init__(self, api_key: str | None = None, base_url: str | None = None):
+        from app.providers.b1datasub_provider import B1DataSubProvider
+        self.b1 = B1DataSubProvider(api_key=api_key, base_url=base_url)
+        self.name = "b1datasub"
+
+    def _parse_result(self, res_data: dict, action: str) -> ProviderResult:
+        status_value = str(res_data.get("status") or "").lower()
+        message = str(res_data.get("error") or "Successful")
+        reference = str(res_data.get("provider_reference") or "")
+        meta = res_data.get("meta") or {}
+        meta["b1datasub_action"] = action
+        if status_value == "success":
+            return ProviderResult(True, external_reference=reference, message=message, meta=meta)
+        if status_value == "pending":
+            return ProviderResult(False, external_reference=reference, message="Transaction pending", meta=meta, pending=True)
+        return ProviderResult(False, external_reference=reference, message=message, meta=meta)
+
+    def purchase_airtime(self, network: str, phone_number: str, amount: float, reference: str | None = None) -> ProviderResult:
+        net_id = self.b1.NETWORK_MAP.get(str(network).lower(), 1)
+        res_data = self.b1.purchase_airtime(net_id, phone_number, float(amount), reference or _vtpass_request_id())
+        return self._parse_result(res_data, "airtime")
+
+    def purchase_cable(self, provider: str, smartcard_number: str, plan_code: str, phone_number: str | None = None, reference: str | None = None) -> ProviderResult:
+        return ProviderResult(False, message="Cable not supported by B1DataSub via this class.")
+
+    def purchase_electricity(self, disco: str, meter_number: str, meter_type: str, amount: float, phone_number: str | None = None, reference: str | None = None) -> ProviderResult:
+        return ProviderResult(False, message="Electricity not supported by B1DataSub via this class.")
+
+    def purchase_exam_pin(self, exam: str, quantity: int, phone_number: str | None = None, exam_type: str | None = None) -> ProviderResult:
+        return ProviderResult(False, message="Exam Pins not supported by B1DataSub via this class.")
+
+    def fetch_cable_packages(self, provider: str) -> list[dict]:
+        return []
+
+    def fetch_electricity_discos(self) -> list[dict]:
+        return []
+
+
 class BoltnetBillsProvider:
     def __init__(self, api_key: str | None = None, base_url: str | None = None):
         self.boltnet = BoltnetProvider(api_key=api_key)
@@ -2041,7 +2080,7 @@ def get_bills_provider(service_type: str | None = None):
             # Check IntegrationProvider for an active VTU provider
             active_provider = db.query(IntegrationProvider).filter(
                 IntegrationProvider.is_active == True,
-                IntegrationProvider.identifier.in_(["meledata", "telecom_abode", "autosync", "boltnet", "vtpass", "clubkonnect"])
+                IntegrationProvider.identifier.in_(["meledata", "telecom_abode", "b1datasub", "e.g.b1datasub", "b1data", "autosync", "boltnet", "vtpass", "clubkonnect"])
             ).first()
 
         if active_provider:
@@ -2065,6 +2104,8 @@ def get_bills_provider(service_type: str | None = None):
                 return AutosyncBillsProvider(api_key=api_key, base_url=base_url)
             if choice == "boltnet":
                 return BoltnetBillsProvider(api_key=api_key, base_url=base_url)
+            if choice in ("b1datasub", "e.g.b1datasub", "b1data"):
+                return B1DataSubBillsProvider(api_key=api_key, base_url=base_url)
 
         # Fallback to SystemSettings if no IntegrationProvider is active
         db_settings = db.query(SystemSettings).first()

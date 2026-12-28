@@ -416,6 +416,27 @@ def test_provider_connection(payload: TestProviderRequest, db: Session = Depends
         except Exception as e:
             return {"status": False, "message": f"Telecom Abode error: {str(e)}"}
 
+    # 4a. B1 Data Sub
+    elif identifier in ("b1datasub", "e.g.b1datasub", "b1data"):
+        try:
+            from app.providers.b1datasub_provider import B1DataSubProvider
+            b1 = B1DataSubProvider(api_key=api_key, base_url=base_url or "https://b1data.com.ng/api", db=db)
+            bal = b1.get_balance()
+            if bal is not None:
+                _persist_bal(bal)
+                return {
+                    "status": True,
+                    "message": "Connection to B1 Data Sub verified successfully!",
+                    "balance": float(bal),
+                    "raw_response": {"balance": bal},
+                }
+            return {
+                "status": False,
+                "message": "B1 Data Sub returned an error or invalid token. Please verify your API Key.",
+            }
+        except Exception as e:
+            return {"status": False, "message": f"B1 Data Sub error: {str(e)}"}
+
     # 4b. Central VTU Switch
     elif identifier == "switch":
         try:

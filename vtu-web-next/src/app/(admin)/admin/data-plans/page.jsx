@@ -144,6 +144,7 @@ export default function AdminDataPlansPage() {
     const list = [...integratedProviders];
     const defaults = [
       { identifier: 'switch', name: 'Central VTU Switch' },
+      { identifier: 'b1datasub', name: 'B1 Data Sub' },
       { identifier: 'telecom_abode', name: 'Telecom Abode' },
       { identifier: 'smeplug', name: 'SMEPlug' },
       { identifier: 'amigo', name: 'Amigo' },

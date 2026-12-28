@@ -703,6 +703,13 @@ def _buy_data_impl(request: Request, payload: BuyDataRequest, user: User, db: Se
                 )
                 tx_provider = "meledata"
 
+            elif p_name in ("b1datasub", "e.g.b1datasub", "b1data"):
+                from app.providers.b1datasub_provider import B1DataSubProvider
+                b1 = B1DataSubProvider(db=db)
+                net_id = b1.NETWORK_MAP.get(network_key, 1)
+                p_res = b1.purchase_network_data(net_id, phone, str(p_plan_id or plan_plan_code), target_ref)
+                tx_provider = "b1datasub"
+
             elif p_name in ("telecom_abode", "telecomabode"):
                 from app.providers.telecom_abode_provider import TelecomAbodeProvider
                 telecom = TelecomAbodeProvider(db=db)

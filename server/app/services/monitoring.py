@@ -124,6 +124,21 @@ def _fetch_single_provider_balance(db: Session, prov: IntegrationProvider) -> fl
         except Exception as e:
             return f"Error: {e}"
 
+    # 4a. B1 Data Sub
+    if identifier in ("b1datasub", "e.g.b1datasub", "b1data"):
+        try:
+            from app.providers.b1datasub_provider import B1DataSubProvider
+            b1 = B1DataSubProvider(
+                api_key=api_key,
+                base_url=base_url or "https://b1data.com.ng/api",
+                db=db,
+            )
+            bal = b1.get_balance()
+            if bal is not None and isinstance(bal, (int, float)):
+                return float(bal)
+        except Exception as e:
+            logger.warning("Monitoring B1DataSub get_balance error: %s", e)
+
     # 4. Telecom Abode
     if identifier in ("telecom_abode", "telecomabode"):
         try:
