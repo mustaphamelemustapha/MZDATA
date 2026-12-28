@@ -197,6 +197,13 @@ def get_provider_plans(identifier: str, network: Optional[str] = None, db: Sessi
         base_url = str((prov.base_url if prov else None) or ("https://api.meledata.ng/api/v1" if clean_identifier == "meledata" else "")).rstrip("/")
         api_key = (prov.api_key if prov else "") or ""
 
+        if clean_identifier in ("b1datasub", "e.g.b1datasub", "b1data"):
+            return {
+                "status": False,
+                "message": "B1 Data Sub does not provide a live catalog API. Please enter the Plan ID from b1data.com.ng/dashboard/developer.php directly.",
+                "plans": [],
+            }
+
         if not base_url or not api_key:
             return {
                 "status": False,

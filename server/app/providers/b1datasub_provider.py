@@ -112,12 +112,13 @@ class B1DataSubProvider:
                 return {"status": "pending", "error": "B1DataSub returned non-JSON response"}
             return {"status": "failed", "error": f"B1DataSub HTTP {resp.status_code}: {resp.text[:200]}"}
 
-        ref = str(data.get("transaction_id") or data.get("reference") or "")
-        msg = str(data.get("message") or data.get("error") or data.get("detail") or "").strip()
-        st = str(data.get("status") or "").strip().lower()
+        ref = str(data.get("ident") or data.get("id") or data.get("transaction_id") or data.get("reference") or "")
+        msg = str(data.get("api_response") or data.get("msg") or data.get("message") or data.get("error") or data.get("detail") or "").strip()
+        raw_st = data.get("Status") if data.get("Status") is not None else data.get("status")
+        st = str(raw_st if raw_st is not None else "").strip().lower()
         success_flag = data.get("success") is True
 
-        if resp.status_code in (200, 201) and (success_flag or st in ("successful", "success", "delivered", "completed")):
+        if resp.status_code in (200, 201) and (success_flag or st in ("successful", "success", "delivered", "completed", "true")):
             if st in ("pending", "processing", "queued"):
                 return {"status": "pending", "provider_reference": ref, "error": msg}
             return {"status": "success", "provider_reference": ref, "error": msg}
@@ -140,15 +141,16 @@ class B1DataSubProvider:
             clean_plan = clean_plan.split(":")[-1]
 
         payload = {
-            "phone": str(phone).strip(),
             "network": int(network_id),
-            "planid": clean_plan,
-            "request-id": str(client_request_id).strip(),
+            "mobile_number": str(phone).strip(),
+            "plan": int(clean_plan) if clean_plan.isdigit() else clean_plan,
+            "Ported_number": True,
+            "ident": str(client_request_id).strip(),
         }
-        url = f"{self.base_url}/data/purchase"
+        url = f"{self.base_url}/data/"
         try:
             resp = _B1_CLIENT.post(url, json=payload, headers=self._headers())
-            logger.info("B1DataSub POST /data/purchase net=%s plan=%s status=%d", network_id, clean_plan, resp.status_code)
+            logger.info("B1DataSub POST /data/ net=%s plan=%s status=%d", network_id, clean_plan, resp.status_code)
             return self._parse_tx_response(resp)
         except Exception as exc:
             logger.error("B1DataSub purchase_network_data exception: %s", exc)
@@ -168,16 +170,16 @@ class B1DataSubProvider:
             return {"status": "failed", "error": "B1DataSub API key is not configured"}
 
         payload = {
-            "amount": amount,
-            "phone": str(phone).strip(),
             "network": int(network_id),
-            "Ported_number": False,
+            "mobile_number": str(phone).strip(),
+            "amount": amount,
+            "Ported_number": True,
             "airtime_type": airtime_type,
         }
-        url = f"{self.base_url}/airtime/purchase"
+        url = f"{self.base_url}/topup/"
         try:
             resp = _B1_CLIENT.post(url, json=payload, headers=self._headers())
-            logger.info("B1DataSub POST /airtime/purchase net=%s amount=%s status=%d", network_id, amount, resp.status_code)
+            logger.info("B1DataSub POST /topup/ net=%s amount=%s status=%d", network_id, amount, resp.status_code)
             return self._parse_tx_response(resp)
         except Exception as exc:
             logger.error("B1DataSub purchase_airtime exception: %s", exc)
