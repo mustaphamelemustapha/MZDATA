@@ -2034,6 +2034,8 @@ def get_bills_provider(service_type: str | None = None):
         return MeleDataBillsProvider()
     if env_choice == "telecom_abode":
         return TelecomAbodeBillsProvider()
+    if env_choice in ("b1datasub", "e.g.b1datasub", "b1data"):
+        return B1DataSubBillsProvider()
     if env_choice == "mock":
         return MockBillsProvider()
     if env_choice == "boltnet":
@@ -2048,22 +2050,22 @@ def get_bills_provider(service_type: str | None = None):
     db = SessionLocal()
     active_provider = None
     try:
-        # Check if Mele Data or Telecom Abode is specifically active in database for airtime
+        # Check if Telecom Abode or Mele Data is active in database for airtime (prefer Telecom Abode)
         if service_type == "airtime":
-            mele_prov = db.query(IntegrationProvider).filter(
-                IntegrationProvider.identifier == "meledata",
+            abode_prov = db.query(IntegrationProvider).filter(
+                IntegrationProvider.identifier == "telecom_abode",
                 IntegrationProvider.is_active == True
             ).first()
-            if mele_prov:
-                active_provider = mele_prov
+            if abode_prov:
+                active_provider = abode_prov
 
             if not active_provider:
-                abode_prov = db.query(IntegrationProvider).filter(
-                    IntegrationProvider.identifier == "telecom_abode",
+                mele_prov = db.query(IntegrationProvider).filter(
+                    IntegrationProvider.identifier == "meledata",
                     IntegrationProvider.is_active == True
                 ).first()
-                if abode_prov:
-                    active_provider = abode_prov
+                if mele_prov:
+                    active_provider = mele_prov
 
         # Check IntegrationProvider: if service_type is given, prefer an active provider supporting this service (excluding clubkonnect for airtime if kyc blocked)
         if not active_provider and service_type:
