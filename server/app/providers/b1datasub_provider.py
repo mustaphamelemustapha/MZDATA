@@ -73,6 +73,7 @@ class B1DataSubProvider:
             self.last_error = "API key is empty"
             return None
         self.last_error = None
+        errors: list[str] = []
         for path in ("/user", "/wallet/balance"):
             url = f"{self.base_url}{path}"
             try:
@@ -81,22 +82,24 @@ class B1DataSubProvider:
                 if resp.status_code == 200 and isinstance(data, dict):
                     u = data.get("user") if isinstance(data.get("user"), dict) else {}
                     d = data.get("data") if isinstance(data.get("data"), dict) else {}
-                    bal = (
-                        u.get("wallet_balance")
-                        or u.get("Account_Balance")
-                        or u.get("balance")
-                        or d.get("balance")
-                        or d.get("wallet_balance")
-                        or data.get("wallet_balance")
-                        or data.get("balance")
-                    )
+                    bal = None
+                    for container in (u, d, data):
+                        for k in ("wallet_balance", "Account_Balance", "account_balance", "balance", "wallet", "user_balance", "amount"):
+                            if container.get(k) is not None and str(container.get(k)).strip() != "":
+                                bal = container.get(k)
+                                break
+                        if bal is not None:
+                            break
                     if bal is not None:
                         return float(str(bal).replace(",", "").strip())
-                self.last_error = f"{path} HTTP {resp.status_code}: {resp.text[:180]}"
+                    errors.append(f"{path} HTTP 200 (no balance key): {resp.text[:160]}")
+                else:
+                    errors.append(f"{path} HTTP {resp.status_code}: {resp.text[:140]}")
                 logger.warning("B1DataSub get_balance %s HTTP %d: %s", path, resp.status_code, resp.text[:200])
             except Exception as exc:
-                self.last_error = f"{path} error: {exc}"
+                errors.append(f"{path} error: {exc}")
                 logger.warning("B1DataSub get_balance %s exception: %s", path, exc)
+        self.last_error = " | ".join(errors)
         return None
 
     def _parse_tx_response(self, resp: httpx.Response) -> Dict[str, Any]:
