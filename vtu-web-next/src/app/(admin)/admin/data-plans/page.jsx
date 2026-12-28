@@ -161,6 +161,13 @@ export default function AdminDataPlansPage() {
   }, [integratedProviders]);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkProvider, setBulkProvider] = useState('b1datasub');
+  const [bulkUserMarkup, setBulkUserMarkup] = useState('20');
+  const [bulkAgentMarkup, setBulkAgentMarkup] = useState('10');
+  const [bulkApiMarkup, setBulkApiMarkup] = useState('0');
+  const [bulkPasteText, setBulkPasteText] = useState('');
+  const [bulkImporting, setBulkImporting] = useState(false);
   const [newPlan, setNewPlan] = useState({
     network: 'mtn',
     plan_code: '',
@@ -208,6 +215,93 @@ export default function AdminDataPlansPage() {
       data_size: plan.data_size || prev.data_size,
       validity: plan.validity || '30 Days'
     }));
+  };
+
+  const parsedBulkPlans = useMemo(() => {
+    const raw = bulkPasteText.trim();
+    if (!raw) return [];
+    const uMark = parseFloat(bulkUserMarkup) || 0;
+    const agMark = parseFloat(bulkAgentMarkup) || 0;
+    const apMark = parseFloat(bulkApiMarkup) || 0;
+    const prov = String(bulkProvider || 'b1datasub').trim().toLowerCase();
+    const out = [];
+
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (lower.startsWith('data id') || lower.startsWith('id\t') || lower.startsWith('data price list')) continue;
+
+      // Support tab-separated (copy-pasted directly from B1DataSub table) or pipe/comma separated
+      const cols = trimmed.includes('\t')
+        ? trimmed.split('\t').map((c) => c.trim())
+        : trimmed.split(/\s*[|,]\s*/).map((c) => c.trim());
+
+      if (cols.length >= 8) {
+        // B1DataSub table format: Data ID | Network | Plan Type | API Price | Smart Price | Top Price | Affiliate Price | Size | Validity
+        const planId = cols[0];
+        const nwRaw = (cols[1] || '').toLowerCase();
+        const network = nwRaw.includes('mtn') ? 'mtn' : nwRaw.includes('airtel') ? 'airtel' : nwRaw.includes('glo') ? 'glo' : nwRaw.includes('9mobile') ? '9mobile' : nwRaw;
+        if (!planId || !['mtn', 'airtel', 'glo', '9mobile'].includes(network)) continue;
+
+        const typeRaw = (cols[2] || '').toUpperCase();
+        const data_type = typeRaw.includes('CORP') ? 'Corporate' : typeRaw.includes('GIFT') ? 'Gifting' : typeRaw.includes('SME') ? 'SME' : cols[2] || null;
+
+        const cost = parseFloat(String(cols[3] || '0').replace(/[^\d.]/g, '')) || 0;
+        const sizeLabel = (cols[7] || '').trim();
+        const sizeMatch = sizeLabel.match(/(\d+(?:\.\d+)?\s*(?:GB|MB|TB))/i);
+        const data_size = sizeMatch ? sizeMatch[1].replace(/\s+/g, '').toUpperCase() : (sizeLabel || '—');
+
+        const valRaw = String(cols[8] || '30').trim();
+        let validity = '30 Days';
+        if (/^\d+$/.test(valRaw)) {
+          validity = `${valRaw} ${valRaw === '1' ? 'Day' : 'Days'}`;
+        } else if (valRaw.toLowerCase().includes('day') || valRaw.toLowerCase().includes('month') || valRaw.toLowerCase().includes('year')) {
+          validity = valRaw;
+        } else if (valRaw) {
+          validity = valRaw;
+        }
+
+        out.push({
+          network,
+          plan_code: `${prov}:${network}:${planId}`,
+          plan_name: sizeLabel || `${data_size} ${data_type || ''}`.trim(),
+          data_size,
+          validity,
+          data_type,
+          base_price: cost,
+          display_price: cost + uMark,
+          agent_price: cost + agMark,
+          api_price: cost + apMark,
+          provider: prov,
+          provider_plan_id: planId,
+          is_active: true,
+        });
+      }
+    }
+    return out;
+  }, [bulkPasteText, bulkProvider, bulkUserMarkup, bulkAgentMarkup, bulkApiMarkup]);
+
+  const handleBulkImport = async () => {
+    if (parsedBulkPlans.length === 0) {
+      alert('Paste table rows from B1 Data Sub Pricing page first.');
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const res = await apiFetch('/admin/data-plans/bulk-import', {
+        method: 'POST',
+        body: JSON.stringify({ plans: parsedBulkPlans }),
+      });
+      alert(res?.message || `Imported ${parsedBulkPlans.length} plans!`);
+      setIsBulkModalOpen(false);
+      setBulkPasteText('');
+      await load();
+    } catch (err) {
+      alert(err.message || 'Bulk import failed');
+    } finally {
+      setBulkImporting(false);
+    }
   };
 
   const handleCreatePlan = async (e) => {
@@ -576,6 +670,14 @@ export default function AdminDataPlansPage() {
             <Button className="rounded-xl" onClick={() => setIsAddModalOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
               Add Manual Plan
+            </Button>
+            <Button
+              variant="outline"
+              className="rounded-xl border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+              onClick={() => setIsBulkModalOpen(true)}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Bulk Paste Import
             </Button>
             <Button 
               variant="destructive" 
@@ -1243,6 +1345,96 @@ export default function AdminDataPlansPage() {
                   <Button type="submit" className="rounded-xl h-11 px-6">Create Plan</Button>
                 </CardFooter>
               </form>
+            </Card>
+          </motion.div>
+        )}
+
+        {isBulkModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto"
+          >
+            <Card className="w-full max-w-2xl border-border/60 shadow-2xl my-8 rounded-3xl">
+              <CardHeader className="flex flex-row items-center justify-between border-b border-border/50 pb-5 pt-6 px-6">
+                <div>
+                  <CardTitle className="text-xl">Bulk Paste Import (B1 Data Sub Table)</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Select &amp; copy rows directly from <code className="text-emerald-400">b1data.com.ng/dashboard/developer.php</code> and paste below.
+                  </p>
+                </div>
+                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full bg-secondary/50" onClick={() => setIsBulkModalOpen(false)}>✕</Button>
+              </CardHeader>
+              <CardContent className="p-6 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-muted-foreground">Provider</label>
+                    <select
+                      className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-xs"
+                      value={bulkProvider}
+                      onChange={(e) => setBulkProvider(e.target.value)}
+                    >
+                      {providerOptions.map((p) => (
+                        <option key={p.identifier} value={p.identifier}>{p.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-muted-foreground">User +₦</label>
+                    <Input type="number" className="h-10 rounded-xl" value={bulkUserMarkup} onChange={(e) => setBulkUserMarkup(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-muted-foreground">Agent +₦</label>
+                    <Input type="number" className="h-10 rounded-xl" value={bulkAgentMarkup} onChange={(e) => setBulkAgentMarkup(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-muted-foreground">API +₦</label>
+                    <Input type="number" className="h-10 rounded-xl" value={bulkApiMarkup} onChange={(e) => setBulkApiMarkup(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Paste B1 Data Sub Table Rows</label>
+                  <textarea
+                    rows={7}
+                    className="w-full rounded-xl border border-input bg-background p-3 font-mono text-xs outline-none"
+                    placeholder={"394\tAIRTEL\tSME\t₦600.00\t₦600.00\t₦600.00\t₦600.00\t2GB AWOOF 2 DAYS\t2"}
+                    value={bulkPasteText}
+                    onChange={(e) => setBulkPasteText(e.target.value)}
+                  />
+                </div>
+
+                {parsedBulkPlans.length > 0 && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                    <div className="text-xs font-semibold text-emerald-400">
+                      Ready to import {parsedBulkPlans.length} plan(s)
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1 text-[11px] font-mono">
+                      {parsedBulkPlans.slice(0, 15).map((p) => (
+                        <div key={p.plan_code} className="flex justify-between gap-2 text-muted-foreground">
+                          <span className="truncate text-foreground">{p.network.toUpperCase()} · {p.data_type || '—'} · {p.plan_name}</span>
+                          <span>ID:{p.provider_plan_id} · Cost ₦{p.base_price} → User ₦{p.display_price}</span>
+                        </div>
+                      ))}
+                      {parsedBulkPlans.length > 15 && (
+                        <div className="text-muted-foreground">...and {parsedBulkPlans.length - 15} more</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+              <CardFooter className="flex justify-end gap-3 border-t border-border/50 p-6 bg-card/50 rounded-b-3xl">
+                <Button variant="ghost" type="button" className="rounded-xl h-11 px-6" onClick={() => setIsBulkModalOpen(false)}>Cancel</Button>
+                <Button
+                  type="button"
+                  disabled={bulkImporting || parsedBulkPlans.length === 0}
+                  onClick={handleBulkImport}
+                  className="rounded-xl h-11 px-6"
+                >
+                  {bulkImporting ? 'Importing...' : `Import ${parsedBulkPlans.length} Plan(s)`}
+                </Button>
+              </CardFooter>
             </Card>
           </motion.div>
         )}

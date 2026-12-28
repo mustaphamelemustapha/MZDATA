@@ -2696,6 +2696,82 @@ def create_data_plan(payload: DataPlanUpdate, admin: User = Depends(require_admi
     return plan
 
 
+class DataPlanBulkImport(BaseModel):
+    plans: list[DataPlanUpdate]
+
+
+@router.post("/data-plans/bulk-import")
+def bulk_import_data_plans(
+    payload: DataPlanBulkImport,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Bulk create or update data plans by plan_code."""
+    created = 0
+    updated = 0
+    skipped = 0
+    for item in payload.plans:
+        if not item.network or not item.plan_code or not item.plan_name:
+            skipped += 1
+            continue
+        p_code = item.plan_code.strip()
+        existing = db.query(DataPlan).filter(DataPlan.plan_code == p_code).first()
+        if existing:
+            existing.network = item.network.strip().lower()
+            existing.plan_name = item.plan_name.strip()
+            existing.data_size = item.data_size or existing.data_size or "—"
+            existing.validity = item.validity or existing.validity or "30 Days"
+            if item.base_price is not None:
+                existing.base_price = item.base_price
+            if item.display_price is not None:
+                existing.display_price = item.display_price
+            if item.agent_price is not None:
+                existing.agent_price = item.agent_price
+            if item.api_price is not None:
+                existing.api_price = item.api_price
+            if item.is_active is not None:
+                existing.is_active = item.is_active
+            if item.provider is not None:
+                existing.provider = item.provider
+            if item.provider_plan_id is not None:
+                existing.provider_plan_id = item.provider_plan_id
+            if item.data_type is not None:
+                existing.data_type = item.data_type
+            updated += 1
+        else:
+            plan = DataPlan(
+                network=item.network.strip().lower(),
+                plan_code=p_code,
+                plan_name=item.plan_name.strip(),
+                data_size=item.data_size or "—",
+                validity=item.validity or "30 Days",
+                base_price=item.base_price or Decimal("0"),
+                display_price=item.display_price,
+                agent_price=item.agent_price,
+                api_price=item.api_price,
+                is_active=item.is_active if item.is_active is not None else True,
+                provider=item.provider,
+                provider_plan_id=item.provider_plan_id,
+                data_type=item.data_type,
+            )
+            db.add(plan)
+            created += 1
+
+    db.commit()
+    try:
+        _invalidate_plans_cache()
+    except Exception:
+        pass
+
+    return {
+        "status": True,
+        "message": f"Bulk import complete: {created} created, {updated} updated, {skipped} skipped",
+        "created": created,
+        "updated": updated,
+        "skipped": skipped,
+    }
+
+
 @router.delete("/data-plans/{plan_id}")
 def delete_data_plan(
     plan_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)
