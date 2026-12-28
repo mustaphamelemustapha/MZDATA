@@ -432,7 +432,7 @@ def test_provider_connection(payload: TestProviderRequest, db: Session = Depends
                 }
             return {
                 "status": False,
-                "message": "B1 Data Sub returned an error or invalid token. Please verify your API Key.",
+                "message": f"B1 Data Sub test failed ({b1.last_error or 'invalid token or response'}). Please verify your API Key.",
             }
         except Exception as e:
             return {"status": False, "message": f"B1 Data Sub error: {str(e)}"}

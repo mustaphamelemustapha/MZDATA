@@ -53,6 +53,7 @@ class B1DataSubProvider:
             clean_url = f"{clean_url}/api"
         self.base_url = clean_url
         self.api_key = str(raw_key or "").strip()
+        self.last_error: str | None = None
 
     def _headers(self) -> Dict[str, str]:
         return {
@@ -69,20 +70,33 @@ class B1DataSubProvider:
 
     def get_balance(self) -> Optional[float]:
         if not self.api_key:
+            self.last_error = "API key is empty"
             return None
-        url = f"{self.base_url}/wallet/balance"
-        try:
-            resp = _B1_CLIENT.get(url, headers=self._headers())
-            data = self._json_or_none(resp)
-            if resp.status_code == 200 and isinstance(data, dict):
-                bal = data.get("balance")
-                if bal is None and isinstance(data.get("data"), dict):
-                    bal = data["data"].get("balance")
-                if bal is not None:
-                    return float(str(bal).replace(",", "").strip())
-            logger.warning("B1DataSub get_balance HTTP %d: %s", resp.status_code, resp.text[:200])
-        except Exception as exc:
-            logger.warning("B1DataSub get_balance exception: %s", exc)
+        self.last_error = None
+        for path in ("/user", "/wallet/balance"):
+            url = f"{self.base_url}{path}"
+            try:
+                resp = _B1_CLIENT.get(url, headers=self._headers())
+                data = self._json_or_none(resp)
+                if resp.status_code == 200 and isinstance(data, dict):
+                    u = data.get("user") if isinstance(data.get("user"), dict) else {}
+                    d = data.get("data") if isinstance(data.get("data"), dict) else {}
+                    bal = (
+                        u.get("wallet_balance")
+                        or u.get("Account_Balance")
+                        or u.get("balance")
+                        or d.get("balance")
+                        or d.get("wallet_balance")
+                        or data.get("wallet_balance")
+                        or data.get("balance")
+                    )
+                    if bal is not None:
+                        return float(str(bal).replace(",", "").strip())
+                self.last_error = f"{path} HTTP {resp.status_code}: {resp.text[:180]}"
+                logger.warning("B1DataSub get_balance %s HTTP %d: %s", path, resp.status_code, resp.text[:200])
+            except Exception as exc:
+                self.last_error = f"{path} error: {exc}"
+                logger.warning("B1DataSub get_balance %s exception: %s", path, exc)
         return None
 
     def _parse_tx_response(self, resp: httpx.Response) -> Dict[str, Any]:
