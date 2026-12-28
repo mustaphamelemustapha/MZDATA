@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 _B1_CLIENT = httpx.Client(
     timeout=httpx.Timeout(connect=8.0, read=25.0, write=10.0, pool=10.0),
     limits=httpx.Limits(max_keepalive_connections=20, max_connections=50, keepalive_expiry=60.0),
+    follow_redirects=True,
 )
 
 _AMBIGUOUS_HINTS = (
@@ -74,7 +75,7 @@ class B1DataSubProvider:
             return None
         self.last_error = None
         errors: list[str] = []
-        for path in ("/user", "/wallet/balance"):
+        for path in ("/user/", "/wallet/balance"):
             url = f"{self.base_url}{path}"
             try:
                 resp = _B1_CLIENT.get(url, headers=self._headers())
