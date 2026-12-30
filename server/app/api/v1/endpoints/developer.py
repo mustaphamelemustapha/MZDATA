@@ -650,8 +650,14 @@ def developer_buy_data(request: Request, payload: DeveloperDataPurchaseRequest, 
                     plan_id=str(target_plan_id),
                     client_request_id=target_ref,
                 )
-            elif p_name and p_name not in ("amigo", "clubkonnect", "smeplug", "sim", "autosync", "mzdata", "boltnet", "telecom_abode", "telecomabode", "switch"):
+            elif p_name in ("b1datasub", "e.g.b1datasub", "b1data"):
+                from app.providers.b1datasub_provider import B1DataSubProvider
+                b1 = B1DataSubProvider(db=db)
+                net_id = b1.NETWORK_MAP.get(network_key, 1)
+                p_res = b1.purchase_network_data(net_id, phone, str(target_plan_id), target_ref)
+            elif p_name and p_name not in ("amigo", "clubkonnect", "smeplug", "sim", "autosync", "mzdata", "boltnet", "telecom_abode", "telecomabode", "switch", "b1datasub", "e.g.b1datasub", "b1data"):
                 from app.core.database import SessionLocal
+                from app.models.integration import IntegrationProvider
                 import requests
                 _db = SessionLocal()
                 try:
