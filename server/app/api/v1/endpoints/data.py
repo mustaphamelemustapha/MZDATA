@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.config import get_settings
+from app.core.public_sanitizer import sanitize_public_error
 from app.dependencies import get_current_user, get_optional_user, require_admin
 from app.models import User, UserRole, DataPlan, Transaction, TransactionStatus, TransactionType, ApiLog
 from app.schemas.data import DataPlanOut, BuyDataRequest
@@ -1056,7 +1057,7 @@ def _buy_data_impl(request: Request, payload: BuyDataRequest, user: User, db: Se
 
         return {
             "status": final_status,
-            "message": provider_res.get("error") if final_status == "failed" else "Transaction successful" if final_status == "success" else "Transaction is processing",
+            "message": sanitize_public_error(provider_res.get("error"), fallback="Data purchase failed and your wallet has been refunded.") if final_status == "failed" else "Transaction successful" if final_status == "success" else "Transaction is processing",
             "reference": reference,
             "provider_reference": transaction.external_reference
         }

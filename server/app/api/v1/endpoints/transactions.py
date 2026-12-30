@@ -4,6 +4,7 @@ from sqlalchemy import inspect
 import logging
 import re
 from app.core.database import get_db
+from app.core.public_sanitizer import sanitize_public_error
 from app.dependencies import get_current_user
 from app.models import User, Transaction, ServiceTransaction, TransactionDispute, DisputeStatus, WalletLedger, Wallet
 from app.schemas.transaction import TransactionOut, TransactionReportOut, TransactionReportRequest
@@ -186,7 +187,7 @@ def list_transactions(limit: int = 50, user: User = Depends(get_current_user), d
                 "status": tx.status,
                 "tx_type": tx_type_val,
                 "external_reference": tx.external_reference,
-                "failure_reason": tx.failure_reason,
+                "failure_reason": sanitize_public_error(tx.failure_reason) if tx.failure_reason else None,
                 "meta": meta,
                 "has_open_report": tx.reference in open_report_refs,
             }
@@ -203,7 +204,7 @@ def list_transactions(limit: int = 50, user: User = Depends(get_current_user), d
                 "status": tx.status,
                 "tx_type": tx.tx_type,
                 "external_reference": tx.external_reference,
-                "failure_reason": tx.failure_reason,
+                "failure_reason": sanitize_public_error(tx.failure_reason) if tx.failure_reason else None,
                 "meta": tx.meta,
                 "has_open_report": tx.reference in open_report_refs,
             }

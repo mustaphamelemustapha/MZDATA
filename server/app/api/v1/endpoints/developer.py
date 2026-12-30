@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.core.database import get_db
+from app.core.public_sanitizer import sanitize_public_error
 from app.models import User, UserRole, Transaction, TransactionStatus, TransactionType, DataPlan, ApiLog
 from app.models.service_transaction import ServiceTransaction
 from app.schemas.developer import (
@@ -848,7 +849,7 @@ def developer_buy_data(request: Request, payload: DeveloperDataPurchaseRequest, 
     is_success = final_status in ("success", "pending")
     return {
         "status": is_success,
-        "message": "Transaction processing." if final_status == "pending" else provider_res.get("error") if final_status == "failed" else "Transaction successful",
+        "message": "Transaction processing." if final_status == "pending" else sanitize_public_error(provider_res.get("error"), fallback="Transaction failed and your wallet has been refunded.") if final_status == "failed" else "Transaction successful",
         "data": {
             "status": final_status,
             "reference": payload.reference.strip(),
@@ -1040,7 +1041,7 @@ def developer_buy_airtime(request: Request, payload: DeveloperAirtimePurchaseReq
     is_success = final_status in ("success", "pending")
     return {
         "status": is_success,
-        "message": "Transaction processing." if final_status == "pending" else provider_res.get("error") if final_status == "failed" else "Transaction successful",
+        "message": "Transaction processing." if final_status == "pending" else sanitize_public_error(provider_res.get("error"), fallback="Transaction failed and your wallet has been refunded.") if final_status == "failed" else "Transaction successful",
         "data": {
             "status": final_status,
             "reference": payload.reference.strip(),

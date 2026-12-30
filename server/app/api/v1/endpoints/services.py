@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import inspect
 
 from app.core.database import get_db
+from app.core.public_sanitizer import sanitize_public_error
 from app.dependencies import get_current_user
 from app.middlewares.rate_limit import limiter
 from app.models import User, TransactionStatus, TransactionType, ServiceTransaction
@@ -259,7 +260,7 @@ def purchase_airtime(request: Request, payload: AirtimePurchaseRequest, user: Us
     reference = _client_request_reference("AIRTIME", user.id, getattr(payload, "client_request_id", None)) or _ref("AIRTIME")
     existing = db.query(ServiceTransaction).filter(ServiceTransaction.user_id == user.id, ServiceTransaction.reference == reference).first()
     if existing:
-        return {"reference": existing.reference, "status": existing.status, "message": existing.failure_reason or ""}
+        return {"reference": existing.reference, "status": existing.status, "message": sanitize_public_error(existing.failure_reason) if existing.failure_reason else ""}
     # 1. DEBIT WALLET
     try:
         debit_wallet(db, wallet, charge_amount, reference, "Airtime purchase")
@@ -359,7 +360,7 @@ def purchase_airtime(request: Request, payload: AirtimePurchaseRequest, user: Us
                     )
                 except Exception as e:
                     logger.warning("Failed to send push notification: %s", e)
-            raise HTTPException(status_code=502, detail=tx.failure_reason)
+            raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
         
         provider_status = _provider_status(result)
         if provider_status in _PROVIDER_PENDING_STATUS:
@@ -377,7 +378,7 @@ def purchase_airtime(request: Request, payload: AirtimePurchaseRequest, user: Us
                     up.status = "USED"
                     up.used_at = datetime.now(timezone.utc)
             db2.commit()
-            return {"reference": reference, "status": tx.status, "message": tx.failure_reason}
+            return {"reference": reference, "status": tx.status, "message": sanitize_public_error(tx.failure_reason)}
             
         if result.success:
             tx.status = TransactionStatus.SUCCESS.value
@@ -423,7 +424,7 @@ def purchase_airtime(request: Request, payload: AirtimePurchaseRequest, user: Us
                 )
             except Exception as e:
                 logger.warning("Failed to send push notification: %s", e)
-        raise HTTPException(status_code=502, detail=tx.failure_reason)
+        raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
     finally:
         db2.close()
 
@@ -450,7 +451,7 @@ def purchase_cable(request: Request, payload: CablePurchaseRequest, user: User =
     reference = _client_request_reference("CABLE", user.id, getattr(payload, "client_request_id", None)) or _ref("CABLE")
     existing = db.query(ServiceTransaction).filter(ServiceTransaction.user_id == user.id, ServiceTransaction.reference == reference).first()
     if existing:
-        return {"reference": existing.reference, "status": existing.status, "message": existing.failure_reason or ""}
+        return {"reference": existing.reference, "status": existing.status, "message": sanitize_public_error(existing.failure_reason) if existing.failure_reason else ""}
     # 1. DEBIT WALLET
     try:
         debit_wallet(db, wallet, charge_amount, reference, "Cable subscription")
@@ -515,7 +516,7 @@ def purchase_cable(request: Request, payload: CablePurchaseRequest, user: User =
             credit_wallet(db2, wallet, charge_amount, reference, "Auto refund for failed cable purchase")
             tx.status = TransactionStatus.REFUNDED.value
             db2.commit()
-            raise HTTPException(status_code=502, detail=tx.failure_reason)
+            raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
         finally:
             db2.close()
 
@@ -533,7 +534,7 @@ def purchase_cable(request: Request, payload: CablePurchaseRequest, user: User =
                 tx.meta = {**(tx.meta or {}), **result.meta}
             tx.failure_reason = result.message or _PENDING_CONFIRMATION_MESSAGE
             db2.commit()
-            return {"reference": reference, "status": tx.status, "message": tx.failure_reason}
+            return {"reference": reference, "status": tx.status, "message": sanitize_public_error(tx.failure_reason)}
         if result.success:
             tx.status = TransactionStatus.SUCCESS.value
             tx.external_reference = result.external_reference
@@ -570,7 +571,7 @@ def purchase_cable(request: Request, payload: CablePurchaseRequest, user: User =
                 )
             except Exception as e:
                 logger.warning("Failed to send push notification: %s", e)
-        raise HTTPException(status_code=502, detail=tx.failure_reason)
+        raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
     finally:
         db2.close()
 
@@ -676,7 +677,7 @@ def purchase_electricity(request: Request, payload: ElectricityPurchaseRequest, 
     reference = _client_request_reference("ELECTRICITY", user.id, getattr(payload, "client_request_id", None)) or _ref("ELECTRICITY")
     existing = db.query(ServiceTransaction).filter(ServiceTransaction.user_id == user.id, ServiceTransaction.reference == reference).first()
     if existing:
-        return {"reference": existing.reference, "status": existing.status, "message": existing.failure_reason or "", "token": (existing.meta or {}).get("token")}
+        return {"reference": existing.reference, "status": existing.status, "message": sanitize_public_error(existing.failure_reason) if existing.failure_reason else "", "token": (existing.meta or {}).get("token")}
     # 1. DEBIT WALLET
     try:
         debit_wallet(db, wallet, charge_amount, reference, "Electricity purchase")
@@ -740,7 +741,7 @@ def purchase_electricity(request: Request, payload: ElectricityPurchaseRequest, 
             credit_wallet(db2, wallet, charge_amount, reference, "Auto refund for failed electricity purchase")
             tx.status = TransactionStatus.REFUNDED.value
             db2.commit()
-            raise HTTPException(status_code=502, detail=tx.failure_reason)
+            raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
         finally:
             db2.close()
 
@@ -767,7 +768,7 @@ def purchase_electricity(request: Request, payload: ElectricityPurchaseRequest, 
                 "customer_name": (tx.meta or {}).get("customer_name") or "",
                 "meter_number": payload.meter_number,
                 "disco": payload.disco,
-                "message": tx.failure_reason,
+                "message": sanitize_public_error(tx.failure_reason),
                 "meta": tx.meta or {},
             }
         if result.success:
@@ -821,7 +822,7 @@ def purchase_electricity(request: Request, payload: ElectricityPurchaseRequest, 
                 )
             except Exception as e:
                 logger.warning("Failed to send push notification: %s", e)
-        raise HTTPException(status_code=502, detail=tx.failure_reason)
+        raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
     finally:
         db2.close()
 
@@ -952,7 +953,7 @@ def purchase_exam_pin(request: Request, payload: ExamPurchaseRequest, user: User
     reference = _client_request_reference("EXAM", user.id, getattr(payload, "client_request_id", None)) or _ref("EXAM")
     existing = db.query(ServiceTransaction).filter(ServiceTransaction.user_id == user.id, ServiceTransaction.reference == reference).first()
     if existing:
-        return {"reference": existing.reference, "status": existing.status, "message": existing.failure_reason or "", "pins": (existing.meta or {}).get("pins", [])}
+        return {"reference": existing.reference, "status": existing.status, "message": sanitize_public_error(existing.failure_reason) if existing.failure_reason else "", "pins": (existing.meta or {}).get("pins", [])}
     # 1. DEBIT WALLET
     try:
         debit_wallet(db, wallet, charge_amount, reference, "Exam pin purchase")
@@ -1015,7 +1016,7 @@ def purchase_exam_pin(request: Request, payload: ExamPurchaseRequest, user: User
             credit_wallet(db2, wallet, charge_amount, reference, "Auto refund for failed exam pin purchase")
             tx.status = TransactionStatus.REFUNDED.value
             db2.commit()
-            raise HTTPException(status_code=502, detail=tx.failure_reason)
+            raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
         finally:
             db2.close()
 
@@ -1033,7 +1034,7 @@ def purchase_exam_pin(request: Request, payload: ExamPurchaseRequest, user: User
                 tx.meta = {**(tx.meta or {}), **result.meta}
             tx.failure_reason = result.message or _PENDING_CONFIRMATION_MESSAGE
             db2.commit()
-            return {"reference": reference, "status": tx.status, "pins": (tx.meta or {}).get("pins", []), "message": tx.failure_reason}
+            return {"reference": reference, "status": tx.status, "pins": (tx.meta or {}).get("pins", []), "message": sanitize_public_error(tx.failure_reason)}
         if result.success:
             tx.status = TransactionStatus.SUCCESS.value
             tx.external_reference = result.external_reference
@@ -1074,6 +1075,6 @@ def purchase_exam_pin(request: Request, payload: ExamPurchaseRequest, user: User
                 )
             except Exception as e:
                 logger.warning("Failed to send push notification: %s", e)
-        raise HTTPException(status_code=502, detail=tx.failure_reason)
+        raise HTTPException(status_code=502, detail=sanitize_public_error(tx.failure_reason))
     finally:
         db2.close()
